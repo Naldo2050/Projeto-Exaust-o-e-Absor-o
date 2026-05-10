@@ -1,0 +1,5 @@
+[run]
+omit =
+    tests/*
+    venv/*
+    test_api.py
