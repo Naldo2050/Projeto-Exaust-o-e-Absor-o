@@ -57,6 +57,7 @@ class TestReportGenerator:
         filepath = generator.save_json_report(minimal_report)
 
         assert os.path.exists(filepath)
+        assert not os.path.exists(f"{filepath}.tmp")
         with open(filepath, "r", encoding="utf-8") as file:
             data = json.load(file)
         assert data["metadata"]["symbol"] == "BTCUSDT"

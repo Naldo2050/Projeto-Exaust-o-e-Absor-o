@@ -38,6 +38,7 @@ def make_settings_stub(**overrides) -> object:
         MIN_ANALYSIS_CANDLES = 50
 
         ABSORPTION_VOLUME_MULTIPLIER = 2.5
+        ABSORPTION_VOLUME_ZSCORE_THRESHOLD = 2.5
         ABSORPTION_BODY_RATIO = 0.25
         EXHAUSTION_CANDLE_RATIO = 0.25
         DEFENSE_ZONE_TOUCHES = 3

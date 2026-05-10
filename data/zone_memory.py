@@ -1,7 +1,7 @@
 import json
 import os
-from datetime import datetime, timedelta
-from typing import Any
+from datetime import datetime, timedelta, timezone
+from typing import Any, Optional
 
 from config.settings import settings
 from utils.logger import setup_logger
@@ -42,7 +42,7 @@ class ZoneMemory:
         data = self.load()
         zones = data.setdefault("zones", [])
         current_price = float(report.get("market_overview", {}).get("price", 0) or 0)
-        now = datetime.now().isoformat()
+        now = datetime.now(timezone.utc).isoformat()
 
         new_zones = self._extract_zones(report)
         for zone in new_zones:
@@ -117,7 +117,7 @@ class ZoneMemory:
 
         return [zone for zone in zones if zone]
 
-    def _normalize_zone(self, zone_type: str, source: str, raw: dict[str, Any]) -> dict | None:
+    def _normalize_zone(self, zone_type: str, source: str, raw: dict[str, Any]) -> Optional[dict]:
         center = raw.get("price_center") or raw.get("zone_price") or raw.get("price")
         low = raw.get("price_low") or raw.get("zone_low")
         high = raw.get("price_high") or raw.get("zone_high")
@@ -142,7 +142,7 @@ class ZoneMemory:
             "metadata": self._compact_metadata(raw),
         }
 
-    def _signal_zone(self, zone_type: str, source: str, signal: dict, width_pct: float) -> dict | None:
+    def _signal_zone(self, zone_type: str, source: str, signal: dict, width_pct: float) -> Optional[dict]:
         price = signal.get("price")
         if price is None:
             return None
@@ -159,7 +159,7 @@ class ZoneMemory:
             "metadata": self._compact_metadata(signal),
         }
 
-    def _sweep_zone(self, signal: dict) -> dict | None:
+    def _sweep_zone(self, signal: dict) -> Optional[dict]:
         swept_level = signal.get("swept_level")
         if swept_level is None:
             return None
@@ -227,7 +227,7 @@ class ZoneMemory:
         ]
         return {key: raw.get(key) for key in keep if key in raw}
 
-    def _find_existing(self, zones: list[dict], zone: dict) -> dict | None:
+    def _find_existing(self, zones: list[dict], zone: dict) -> Optional[dict]:
         center = float(zone["price_center"])
         tolerance = max(
             center * settings.ZONE_MATCH_TOLERANCE_PCT,
@@ -236,12 +236,14 @@ class ZoneMemory:
         for existing in zones:
             if existing.get("type") != zone.get("type"):
                 continue
+            if existing.get("source") != zone.get("source"):
+                continue
             if abs(float(existing["price_center"]) - center) <= tolerance:
                 return existing
         return None
 
     def _prune_stale_zones(self, zones: list[dict]) -> list[dict]:
-        cutoff = datetime.now() - timedelta(days=settings.ZONE_MEMORY_MAX_AGE_DAYS)
+        cutoff = datetime.now(timezone.utc) - timedelta(days=settings.ZONE_MEMORY_MAX_AGE_DAYS)
         pruned = []
 
         for zone in zones:
@@ -255,6 +257,8 @@ class ZoneMemory:
             except ValueError:
                 pruned.append(zone)
                 continue
+            if last_seen_dt.tzinfo is None:
+                last_seen_dt = last_seen_dt.replace(tzinfo=timezone.utc)
 
             if last_seen_dt >= cutoff:
                 pruned.append(zone)

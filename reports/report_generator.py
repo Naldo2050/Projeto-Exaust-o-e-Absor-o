@@ -61,9 +61,11 @@ class ReportGenerator:
     def save_json_report(self, report: dict) -> str:
         """Salva relatório JSON para a IA processar."""
         filepath = os.path.join(settings.OUTPUT_DIR, settings.REPORT_FILE)
+        temp_path = f"{filepath}.tmp"
         
-        with open(filepath, 'w', encoding='utf-8') as f:
+        with open(temp_path, 'w', encoding='utf-8') as f:
             json.dump(report, f, indent=2, default=str, ensure_ascii=False)
+        os.replace(temp_path, filepath)
         
         logger.info("JSON report saved: %s", filepath)
         return filepath

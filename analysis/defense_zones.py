@@ -1,7 +1,9 @@
 import pandas as pd
 import numpy as np
 from config.settings import settings
-from colorama import Fore, Style
+from utils.logger import setup_logger
+
+logger = setup_logger("defense_zones")
 
 class DefenseZoneAnalyzer:
     """
@@ -329,11 +331,13 @@ class DefenseZoneAnalyzer:
         accumulations = self.detect_accumulation_zones()
         context = self.get_current_price_context()
         
-        print(f"{Fore.BLUE}[DEFESA] "
-              f"Suportes: {len(supports)} | "
-              f"Resistências: {len(resistances)} | "
-              f"Acumulações: {len(accumulations)} | "
-              f"Posição: {context['position_context']}{Style.RESET_ALL}")
+        logger.info(
+            "Defense zones - Supports: %s | Resistances: %s | Accumulations: %s | Position: %s",
+            len(supports),
+            len(resistances),
+            len(accumulations),
+            context["position_context"],
+        )
         
         return {
             'support_zones': supports[:5],

@@ -19,6 +19,16 @@ Sempre cite precos especificos, forca do sinal (FRACO/MODERADO/FORTE/CRITICO) e 
         return json.dumps(data, ensure_ascii=False, default=str, separators=(",", ":"))
 
     @staticmethod
+    def _number(data: dict, key: str, default: float = 0.0) -> float:
+        value = data.get(key, default)
+        if value is None or value == "":
+            return default
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return default
+
+    @staticmethod
     def build_analysis_prompt(report: dict) -> str:
         ticker = report.get("market_overview", {})
         absorption = report.get("absorption_analysis", {})
@@ -35,15 +45,15 @@ RELATORIO INSTITUCIONAL BTCUSDT
 Timestamp: {datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")} UTC
 
 MERCADO
-Preco: ${ticker.get("price", 0):,.2f}
-Variacao 24h: {ticker.get("change_pct", 0):+.2f}%
-High/Low 24h: ${ticker.get("high_24h", 0):,.2f} / ${ticker.get("low_24h", 0):,.2f}
-Volume 24h: {ticker.get("volume_24h", 0):,.2f} BTC
+Preco: ${InstitutionalPromptBuilder._number(ticker, "price"):,.2f}
+Variacao 24h: {InstitutionalPromptBuilder._number(ticker, "change_pct"):+.2f}%
+High/Low 24h: ${InstitutionalPromptBuilder._number(ticker, "high_24h"):,.2f} / ${InstitutionalPromptBuilder._number(ticker, "low_24h"):,.2f}
+Volume 24h: {InstitutionalPromptBuilder._number(ticker, "volume_24h"):,.2f} BTC
 
 NIVEIS
-POC: ${levels.get("poc", 0):,.2f}
-VAH/VAL: ${levels.get("value_area_high", 0):,.2f} / ${levels.get("value_area_low", 0):,.2f}
-Sessao High/Low: ${levels.get("session_high", 0):,.2f} / ${levels.get("session_low", 0):,.2f}
+POC: ${InstitutionalPromptBuilder._number(levels, "poc"):,.2f}
+VAH/VAL: ${InstitutionalPromptBuilder._number(levels, "value_area_high"):,.2f} / ${InstitutionalPromptBuilder._number(levels, "value_area_low"):,.2f}
+Sessao High/Low: ${InstitutionalPromptBuilder._number(levels, "session_high"):,.2f} / ${InstitutionalPromptBuilder._number(levels, "session_low"):,.2f}
 
 ABSORCAO
 Compras: {absorption.get("total_buy_absorptions", 0)}
@@ -95,6 +105,11 @@ ENTREGUE:
 4. Cenario mais provavel com confianca estimada.
 5. Sinais de confirmacao e invalidacao.
 6. Mapa de precos: resistencias, preco atual, suportes e zonas historicas proximas.
+Formato do mapa de precos:
+- Resistencia 1: $preco (forca, origem)
+- Preco atual: $preco
+- Suporte 1: $preco (forca, origem)
+- Zona historica proxima: $preco-$preco (tipo, comportamento atual)
 """
 
     @staticmethod

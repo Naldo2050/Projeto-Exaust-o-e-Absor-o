@@ -54,6 +54,15 @@ class AIAnalysisClient:
         """
         logger.info("Sending report to AI analysis")
         prompt = self.prompt_builder.build_analysis_prompt(report)
+        estimated_tokens = (
+            len(InstitutionalPromptBuilder.SYSTEM_PROMPT) + len(prompt)
+        ) // 4
+        if estimated_tokens > settings.AI_MAX_TOKENS * 0.8:
+            logger.warning(
+                "AI prompt may be large for configured max tokens: ~%s tokens, AI_MAX_TOKENS=%s",
+                estimated_tokens,
+                settings.AI_MAX_TOKENS,
+            )
         messages = [
             {
                 "role": "system",

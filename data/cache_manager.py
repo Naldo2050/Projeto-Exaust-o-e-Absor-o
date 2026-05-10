@@ -1,5 +1,6 @@
 import os
 from datetime import datetime, timedelta
+from typing import Optional
 
 import pandas as pd
 
@@ -20,7 +21,7 @@ class DataCache:
         self.interval = interval
         self.filepath = os.path.join(CACHE_DIR, f"{symbol}_{interval}_cache.parquet")
 
-    def load(self) -> pd.DataFrame | None:
+    def load(self) -> Optional[pd.DataFrame]:
         if not os.path.exists(self.filepath):
             return None
 

@@ -34,11 +34,18 @@ def calculate_ofi(prev: BestBook, curr: BestBook) -> float:
 
 
 def normalize_ofi(ofi: float, prev: BestBook, curr: BestBook) -> float:
-    """Normaliza o OFI pelo tamanho médio do top-of-book comparado."""
+    """
+    Normalize OFI by the average visible top-of-book size.
+
+    The denominator is half the four quoted sizes, so practical values usually
+    sit near [-2, +2]. Keep OFI_BIAS_THRESHOLD calibrated to this scale.
+    """
     denominator = (
         prev.bid_qty +
         prev.ask_qty +
         curr.bid_qty +
         curr.ask_qty
     ) / 2
-    return ofi / denominator if denominator > 0 else 0.0
+    if denominator <= 0:
+        return 0.0
+    return ofi / denominator

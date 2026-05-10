@@ -147,6 +147,22 @@ class TestCalculatePriceLevels:
             pytest.fail(f"Unexpected exception type {type(exc).__name__}: {exc}")
 
 
+class TestTemporalConsistency:
+    def test_valid_regular_index_has_no_gaps(self, base_candles):
+        result = DataProcessor.validate_temporal_consistency(base_candles, "5m")
+
+        assert result["valid"] is True
+        assert result["gap_count"] == 0
+
+    def test_gap_is_reported(self, base_candles):
+        df = base_candles.drop(base_candles.index[10:13])
+        result = DataProcessor.validate_temporal_consistency(df, "5m")
+
+        assert result["valid"] is False
+        assert result["gap_count"] == 1
+        assert result["max_gap_candles"] >= 3
+
+
 class TestProcessOrderBookLevels:
     def test_available_true_on_valid_book(self, order_book):
         result = DataProcessor.process_order_book_levels(order_book)
@@ -185,10 +201,10 @@ class TestProcessOrderBookLevels:
         result = DataProcessor.process_order_book_levels(order_book)
         assert -1.0 < result["book_pressure_10"] < 1.0
 
-    def test_bid_ask_imbalance_fields_are_identical(self, order_book):
+    def test_default_bid_ask_imbalance_uses_top_10(self, order_book):
         result = DataProcessor.process_order_book_levels(order_book)
         assert result["bid_ask_imbalance"] == pytest.approx(
-            result["bid_ask_imbalance_total"], rel=1e-6
+            result["bid_ask_imbalance_10"], rel=1e-6
         )
 
     def test_bid_walls_is_list_of_dicts_with_required_fields(self, order_book):

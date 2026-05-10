@@ -21,6 +21,14 @@ def _df_with_sweep(direction: str = "bearish", volume_ratio: float = 3.0, lookba
     df.loc[context_idx, "close"] = 100_000.0
     df.loc[context_idx, "volume"] = 10.0
 
+    swing_idx = context_idx[-5]
+    if direction == "bearish":
+        df.loc[context_idx, "high"] = 100_800.0
+        df.loc[swing_idx, "high"] = 101_000.0
+    else:
+        df.loc[context_idx, "low"] = 99_300.0
+        df.loc[swing_idx, "low"] = 99_000.0
+
     target_volume = 10.0 * volume_ratio
     df.loc[target_idx, "volume"] = target_volume
 
@@ -28,12 +36,12 @@ def _df_with_sweep(direction: str = "bearish", volume_ratio: float = 3.0, lookba
         df.loc[target_idx, "high"] = 101_300.0
         df.loc[target_idx, "low"] = 100_400.0
         df.loc[target_idx, "close"] = 100_900.0
-        df.loc[target_idx, "volume_delta"] = target_volume * 0.5
+        df.loc[target_idx, "volume_delta"] = -target_volume * 0.5
     else:
         df.loc[target_idx, "high"] = 99_600.0
         df.loc[target_idx, "low"] = 98_700.0
         df.loc[target_idx, "close"] = 99_100.0
-        df.loc[target_idx, "volume_delta"] = -target_volume * 0.5
+        df.loc[target_idx, "volume_delta"] = target_volume * 0.5
 
     return df, target_idx
 
@@ -76,6 +84,22 @@ class TestBearishSweep:
         sweeps = LiquiditySweepAnalyzer(df).detect_sweeps()
         assert not [sweep for sweep in sweeps if sweep["datetime"] == target_idx]
 
+    def test_positive_delta_filters_bearish_sweep(self):
+        df, target_idx = _df_with_sweep("bearish")
+        df.loc[target_idx, "volume_delta"] = abs(df.loc[target_idx, "volume_delta"])
+
+        sweeps = LiquiditySweepAnalyzer(df).detect_sweeps()
+        assert not [sweep for sweep in sweeps if sweep["datetime"] == target_idx]
+
+    def test_no_swing_high_filters_bearish_sweep(self):
+        lookback = 20
+        df, target_idx = _df_with_sweep("bearish", lookback=lookback)
+        context_idx = df.index[df.index.get_loc(target_idx) - lookback:df.index.get_loc(target_idx)]
+        df.loc[context_idx, "high"] = range(100_000, 100_000 + len(context_idx))
+
+        sweeps = LiquiditySweepAnalyzer(df, lookback=lookback).detect_sweeps()
+        assert not [sweep for sweep in sweeps if sweep["datetime"] == target_idx]
+
 
 class TestBullishSweep:
     def test_bullish_sweep_detected(self):
@@ -101,6 +125,22 @@ class TestBullishSweep:
         sweeps = LiquiditySweepAnalyzer(df).detect_sweeps()
 
         assert all(sweep["sweep_distance_pct"] >= 0.0 for sweep in sweeps)
+
+    def test_negative_delta_filters_bullish_sweep(self):
+        df, target_idx = _df_with_sweep("bullish")
+        df.loc[target_idx, "volume_delta"] = -abs(df.loc[target_idx, "volume_delta"])
+
+        sweeps = LiquiditySweepAnalyzer(df).detect_sweeps()
+        assert not [sweep for sweep in sweeps if sweep["datetime"] == target_idx]
+
+    def test_no_swing_low_filters_bullish_sweep(self):
+        lookback = 20
+        df, target_idx = _df_with_sweep("bullish", lookback=lookback)
+        context_idx = df.index[df.index.get_loc(target_idx) - lookback:df.index.get_loc(target_idx)]
+        df.loc[context_idx, "low"] = range(99_000, 99_000 + len(context_idx))
+
+        sweeps = LiquiditySweepAnalyzer(df, lookback=lookback).detect_sweeps()
+        assert not [sweep for sweep in sweeps if sweep["datetime"] == target_idx]
 
 
 class TestLiquiditySweepFilters:

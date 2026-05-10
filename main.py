@@ -33,6 +33,7 @@ init(autoreset=True)
 logger = setup_logger("main")
 
 running = True
+VALID_MODES = {"single", "noai", "loop"}
 
 
 def signal_handler(sig, frame):
@@ -46,7 +47,7 @@ if hasattr(signal, "SIGTERM"):
     signal.signal(signal.SIGTERM, signal_handler)
 
 
-def run_analysis(use_ai: bool = True):
+def run_analysis(use_ai: bool = True, binance: BinanceDataClient = None, cache: DataCache = None):
     """
     Execute one full institutional analysis cycle.
     """
@@ -54,8 +55,8 @@ def run_analysis(use_ai: bool = True):
 
     try:
         logger.info("Phase 1: Data collection")
-        binance = BinanceDataClient()
-        cache = DataCache(settings.SYMBOL, settings.INTERVAL)
+        binance = binance or BinanceDataClient()
+        cache = cache or DataCache(settings.SYMBOL, settings.INTERVAL)
 
         limit = cache.get_missing_count(settings.LOOKBACK_CANDLES)
         if limit < settings.CACHE_REFRESH_THRESHOLD:
@@ -81,6 +82,13 @@ def run_analysis(use_ai: bool = True):
 
         logger.info("Phase 2: Processing")
         processor = DataProcessor()
+        temporal = processor.validate_temporal_consistency(df, settings.INTERVAL)
+        if not temporal["valid"]:
+            logger.warning(
+                "Candle time series has %s gaps. Max gap: %s candles.",
+                temporal["gap_count"],
+                temporal["max_gap_candles"],
+            )
         df = processor.add_volume_metrics(df)
         df = processor.add_price_metrics(df)
         price_levels = processor.calculate_price_levels(df)
@@ -143,6 +151,8 @@ def run_continuous(interval_minutes: int = None, use_ai: bool = True):
     interval_minutes = interval_minutes or settings.LOOP_INTERVAL_MINUTES
 
     logger.info("Continuous mode started. Interval: %s min", interval_minutes)
+    binance = BinanceDataClient()
+    cache = DataCache(settings.SYMBOL, settings.INTERVAL)
     cycle = 1
 
     while running:
@@ -151,9 +161,9 @@ def run_continuous(interval_minutes: int = None, use_ai: bool = True):
         print(f"{'=' * 60}")
 
         try:
-            run_analysis(use_ai=use_ai)
+            run_analysis(use_ai=use_ai, binance=binance, cache=cache)
         except Exception as exc:
-            logger.error("Cycle #%s failed: %s", cycle, exc)
+            logger.error("Cycle #%s failed: %s", cycle, exc, exc_info=True)
             print(f"{Fore.RED}[ERROR] Cycle failed. Waiting for next one...{Style.RESET_ALL}")
 
         if not running:
@@ -178,16 +188,23 @@ def run_continuous(interval_minutes: int = None, use_ai: bool = True):
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else "single"
 
+    if mode not in VALID_MODES:
+        logger.error("Invalid mode: %s. Use one of: %s", mode, ", ".join(sorted(VALID_MODES)))
+        print(f"{Fore.RED}[ERROR] Invalid mode: '{mode}'. Use: {', '.join(sorted(VALID_MODES))}{Style.RESET_ALL}")
+        return 1
+
     try:
         if mode == "noai":
             validate_config(use_ai=False)
             run_analysis(use_ai=False)
         elif mode == "loop":
-            validate_config(use_ai=settings.AI_ENABLED)
-            run_continuous(use_ai=settings.AI_ENABLED)
+            use_ai = settings.AI_ENABLED and settings.has_ai_credentials()
+            validate_config(use_ai=use_ai)
+            run_continuous(use_ai=use_ai)
         else:
-            validate_config(use_ai=True)
-            run_analysis(use_ai=True)
+            use_ai = settings.AI_ENABLED and settings.has_ai_credentials()
+            validate_config(use_ai=use_ai)
+            run_analysis(use_ai=use_ai)
     except ConfigValidationError as exc:
         logger.error("Configuration validation failed: %s", exc)
         return 1
@@ -195,7 +212,7 @@ def main() -> int:
         logger.warning("Interrupted by user")
         return 130
     except Exception as exc:
-        logger.error("Execution failed: %s", exc)
+        logger.error("Execution failed: %s", exc, exc_info=True)
         return 1
 
     return 0

@@ -1,7 +1,9 @@
 import pandas as pd
 import numpy as np
 from config.settings import settings
-from colorama import Fore, Style
+from utils.logger import setup_logger
+
+logger = setup_logger("institutional_flow")
 
 class InstitutionalFlowAnalyzer:
     """
@@ -302,10 +304,12 @@ class InstitutionalFlowAnalyzer:
         sequences = self.detect_institutional_sequences()
         book_defense = self.analyze_order_book_defense(order_book_levels or {})
         
-        print(f"{Fore.RED}[FLUXO INSTITUCIONAL] "
-              f"Controle: {delta_profile['control']} | "
-              f"Agressões: {len(aggressions)} | "
-              f"Sequências: {len(sequences)}{Style.RESET_ALL}")
+        logger.info(
+            "Institutional flow - Control: %s | Aggressions: %s | Sequences: %s",
+            delta_profile["control"],
+            len(aggressions),
+            len(sequences),
+        )
         
         return {
             'delta_profile': delta_profile,

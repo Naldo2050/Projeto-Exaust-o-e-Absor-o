@@ -11,10 +11,21 @@ ENV_KEYS = (
     "OPENAI_API_KEY",
     "GROQ_API_KEY",
     "AI_MAX_TOKENS",
+    "AI_ENABLED",
+    "BINANCE_API_KEY",
+    "BINANCE_API_SECRET",
     "SYMBOL",
     "INTERVAL",
     "LOOKBACK_CANDLES",
     "LOOP_INTERVAL_MINUTES",
+    "ABSORPTION_VOLUME_ZSCORE_THRESHOLD",
+    "ABSORPTION_VOLUME_MULTIPLIER",
+    "ABSORPTION_BODY_RATIO",
+    "EXHAUSTION_CANDLE_RATIO",
+    "DEFENSE_ZONE_TOUCHES",
+    "INSTITUTIONAL_VOLUME_PERCENTILE",
+    "CVD_PERIOD",
+    "IMBALANCE_THRESHOLD",
     "NET_DELTA_CONTROL_THRESHOLD",
 )
 
@@ -74,6 +85,36 @@ class TestSettingsEnvOverrides:
     def test_float_from_env(self, monkeypatch):
         Settings = _load_settings(monkeypatch, NET_DELTA_CONTROL_THRESHOLD="0.12")
         assert Settings().NET_DELTA_CONTROL_THRESHOLD == pytest.approx(0.12)
+
+    def test_threshold_from_env(self, monkeypatch):
+        Settings = _load_settings(
+            monkeypatch,
+            ABSORPTION_VOLUME_ZSCORE_THRESHOLD="3.1",
+            ABSORPTION_VOLUME_MULTIPLIER="2.8",
+            DEFENSE_ZONE_TOUCHES="4",
+        )
+        settings = Settings()
+
+        assert settings.ABSORPTION_VOLUME_ZSCORE_THRESHOLD == pytest.approx(3.1)
+        assert settings.ABSORPTION_VOLUME_MULTIPLIER == pytest.approx(2.8)
+        assert settings.DEFENSE_ZONE_TOUCHES == 4
+
+    def test_absorption_multiplier_env_sets_volume_ratio_threshold(self, monkeypatch):
+        Settings = _load_settings(monkeypatch, ABSORPTION_VOLUME_MULTIPLIER="2.9")
+        settings = Settings()
+
+        assert settings.ABSORPTION_VOLUME_MULTIPLIER == pytest.approx(2.9)
+
+    def test_binance_placeholder_credentials_are_cleaned(self, monkeypatch):
+        Settings = _load_settings(
+            monkeypatch,
+            BINANCE_API_KEY="cole_a_api_key_aqui",
+            BINANCE_API_SECRET="secret_real",
+        )
+        settings = Settings()
+
+        assert settings.binance_api_key_clean is None
+        assert settings.binance_api_secret_clean == "secret_real"
 
 
 class TestHasAiCredentials:

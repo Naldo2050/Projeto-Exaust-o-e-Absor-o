@@ -129,6 +129,42 @@ class DataProcessor:
             'current_price': df['close'].iloc[-1]
         }
     
+    @staticmethod
+    def validate_temporal_consistency(df: pd.DataFrame, interval: str) -> dict:
+        """Detect gaps in the candle time series."""
+        expected_map = {
+            '1m': '1min',
+            '3m': '3min',
+            '5m': '5min',
+            '15m': '15min',
+            '30m': '30min',
+            '1h': '1h',
+            '2h': '2h',
+            '4h': '4h',
+            '6h': '6h',
+            '8h': '8h',
+            '12h': '12h',
+            '1d': '1D',
+        }
+        freq = expected_map.get(interval, '5min')
+
+        if len(df) < 2:
+            return {
+                'valid': True,
+                'gap_count': 0,
+                'max_gap_candles': 0,
+            }
+
+        expected_diff = pd.Timedelta(freq)
+        actual_diffs = df.index.to_series().diff().dropna()
+        gaps = actual_diffs[actual_diffs > expected_diff * 1.5]
+
+        return {
+            'valid': len(gaps) == 0,
+            'gap_count': int(len(gaps)),
+            'max_gap_candles': int(gaps.max() / expected_diff) if len(gaps) else 0,
+        }
+
     @staticmethod  
     def process_order_book_levels(order_book: dict) -> dict:
         """
@@ -234,7 +270,7 @@ class DataProcessor:
             'ask_walls': ask_walls.head(5).to_dict('records'),
             'strongest_support': bid_walls['price'].iloc[0] if len(bid_walls) > 0 else None,
             'strongest_resistance': ask_walls['price'].iloc[0] if len(ask_walls) > 0 else None,
-            'bid_ask_imbalance': bid_ask_imbalance_total,
+            'bid_ask_imbalance': bid_ask_imbalance_10,
             'bid_clusters': serialize_clusters(bid_clusters),
             'ask_clusters': serialize_clusters(ask_clusters),
         }

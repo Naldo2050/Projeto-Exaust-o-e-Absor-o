@@ -13,6 +13,14 @@ VALID_INTERVALS = {
 }
 
 
+def _has_ai_credentials() -> bool:
+    if settings.AI_PROVIDER == "openai":
+        return bool(settings.OPENAI_API_KEY)
+    if settings.AI_PROVIDER == "groq":
+        return bool(settings.GROQ_API_KEY)
+    return False
+
+
 def validate_config(use_ai: bool = False) -> None:
     """
     Validate required settings before the system starts.
@@ -22,7 +30,9 @@ def validate_config(use_ai: bool = False) -> None:
     """
     errors = []
 
-    if not settings.BINANCE_API_KEY or not settings.BINANCE_API_SECRET:
+    binance_api_key = getattr(settings, "binance_api_key_clean", settings.BINANCE_API_KEY)
+    binance_api_secret = getattr(settings, "binance_api_secret_clean", settings.BINANCE_API_SECRET)
+    if not binance_api_key or not binance_api_secret:
         logger.info("BINANCE_API_KEY/SECRET not configured. Using public Binance endpoints.")
 
     if not settings.SYMBOL or not settings.SYMBOL.strip():
@@ -35,6 +45,12 @@ def validate_config(use_ai: bool = False) -> None:
 
     if settings.AI_PROVIDER not in {"openai", "groq"}:
         errors.append("AI_PROVIDER must be 'openai' or 'groq'")
+
+    if getattr(settings, "AI_ENABLED", True) and not use_ai and not _has_ai_credentials():
+        logger.warning(
+            "AI_ENABLED=true but %s credentials are missing. Continuing without AI.",
+            settings.AI_PROVIDER,
+        )
 
     if use_ai:
         if not settings.AI_MODEL:
@@ -60,6 +76,9 @@ def validate_config(use_ai: bool = False) -> None:
 
     if settings.ABSORPTION_VOLUME_MULTIPLIER <= 0:
         errors.append("ABSORPTION_VOLUME_MULTIPLIER must be positive")
+
+    if getattr(settings, "ABSORPTION_VOLUME_ZSCORE_THRESHOLD", 2.5) <= 0:
+        errors.append("ABSORPTION_VOLUME_ZSCORE_THRESHOLD must be positive")
 
     if not (0 < settings.ABSORPTION_BODY_RATIO <= 1):
         errors.append("ABSORPTION_BODY_RATIO must be between 0 and 1")

@@ -57,6 +57,12 @@ class TestPromptSections:
             if any(stripped.startswith(prefix) for prefix in price_prefixes):
                 assert "None" not in line
 
+    def test_none_market_number_uses_default_zero(self, minimal_report):
+        minimal_report["market_overview"]["volume_24h"] = None
+        prompt = PB.build_analysis_prompt(minimal_report)
+
+        assert "Volume 24h: 0.00 BTC" in prompt
+
 
 class TestCompactJson:
     def test_list_truncated_to_limit(self):

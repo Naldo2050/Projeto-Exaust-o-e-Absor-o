@@ -2,7 +2,7 @@
 
 Projeto em Python para leitura institucional do mercado de BTC/USDT usando dados publicos da Binance e, opcionalmente, uma analise complementar com IA via Groq ou OpenAI.
 
-O sistema foca em quatro blocos principais:
+O sistema foca em seis blocos principais:
 
 - Absorcao de fluxo
 - Exaustao de movimento
@@ -19,6 +19,7 @@ O fluxo principal esta em `main.py`. A cada ciclo, o sistema:
 2. Coleta candles, ticker 24h e order book publicos da Binance.
 3. Usa cache local para evitar baixar todos os candles em toda execucao.
 4. Processa metricas de volume, preco, delta, CVD, ATR, volume profile e order book.
+   Se houver gaps temporais nos candles, registra warning nos logs.
 5. Executa os analisadores institucionais.
 6. Calcula microestrutura leve comparando o book atual com o snapshot anterior.
 7. Gera relatorio JSON em `output/`.
@@ -43,6 +44,9 @@ Sistema de Absorcao e exaustao/
 |
 |-- requirements.txt
 |   Dependencias Python do projeto.
+|
+|-- pytest.ini
+|   Configura a suite automatizada para coletar apenas os testes em `tests/`.
 |
 |-- .env
 |   Arquivo local com chaves de API e configuracoes sensiveis.
@@ -182,6 +186,7 @@ Responsavel pela comunicacao com a Binance. Usa endpoints publicos de mercado, e
 - Retry automatico.
 - Backoff exponencial.
 - Tratamento de erros da Binance.
+- Validacao de respostas vazias de candles.
 - Logs estruturados.
 
 ### `data/cache_manager.py`
@@ -192,7 +197,7 @@ Evita baixar todos os candles em cada ciclo. O cache fica em:
 output/cache/
 ```
 
-O sistema mescla os candles novos com os dados em cache, remove duplicatas e mantem os ultimos candles relevantes.
+O sistema mescla os candles novos com os dados em cache, remove duplicatas e mantem os ultimos candles relevantes. A serie final tambem passa por validacao de consistencia temporal para detectar buracos entre candles.
 
 ### `data/zone_memory.py`
 
@@ -202,16 +207,16 @@ Persiste zonas institucionais detectadas ao longo do tempo em:
 output/zone_memory.json
 ```
 
-Quando o preco volta a uma zona historica, o sistema registra o reteste com dados do comportamento atual, como delta, controle do fluxo e bid/ask ratio. Essas zonas tambem entram no relatorio JSON e no prompt da IA.
+Quando o preco volta a uma zona historica, o sistema registra o reteste com dados do comportamento atual, como delta, controle do fluxo e bid/ask ratio. Essas zonas tambem entram no relatorio JSON e no prompt da IA. A memoria usa timestamps UTC para evitar divergencia entre ambientes.
 
 Os retestes tambem podem guardar dados de microestrutura, como `net_delta_ratio`, `book_pressure_10`, `microprice`, `spread_pct`, `ofi`, `ofi_normalized` e `microstructure_bias`.
 
 ### `analysis/liquidity_sweep.py`
 
-Detecta varridas de liquidez:
+Detecta varridas de liquidez usando pivots reais de swing, nao apenas o maximo/minimo absoluto do lookback:
 
-- `BULLISH_LIQUIDITY_SWEEP`: rompe fundo anterior, recebe venda agressiva e fecha novamente acima do fundo rompido.
-- `BEARISH_LIQUIDITY_SWEEP`: rompe topo anterior, recebe compra agressiva e fecha novamente abaixo do topo rompido.
+- `BULLISH_LIQUIDITY_SWEEP`: rompe um fundo de swing anterior, rejeita com delta comprador e fecha novamente acima do fundo rompido.
+- `BEARISH_LIQUIDITY_SWEEP`: rompe um topo de swing anterior, rejeita com delta vendedor e fecha novamente abaixo do topo rompido.
 
 Esses sinais entram no relatorio, no prompt da IA e na memoria historica de zonas.
 
@@ -227,6 +232,8 @@ Calcula uma leitura leve de microestrutura usando snapshots REST entre ciclos. O
 - Bias de microestrutura.
 
 Essa leitura ainda nao substitui WebSocket/tick-by-tick. Ela prepara o formato do relatorio para uma futura integracao em tempo real.
+
+O snapshot inclui `symbol` e `schema_version`; se o par ou o schema mudar, o snapshot antigo e ignorado.
 
 ### `metrics/ofi.py`
 
@@ -264,6 +271,7 @@ LOOP_INTERVAL_MINUTES=15
 CACHE_REFRESH_THRESHOLD=50
 MIN_ANALYSIS_CANDLES=50
 
+ABSORPTION_VOLUME_MULTIPLIER=2.5
 ABSORPTION_BODY_RATIO=0.25
 NET_DELTA_CONTROL_THRESHOLD=0.08
 DELTA_DIVERGENCE_PRICE_THRESHOLD=0.05
@@ -352,6 +360,14 @@ venv\Scripts\python.exe test_api.py
 ```
 
 Ele testa `ping`, horario do servidor, par `BTCUSDT`, ticker 24h, candles e order book. A verificacao autenticada da conta so roda se `BINANCE_API_KEY` e `BINANCE_API_SECRET` reais estiverem no `.env`.
+
+## Testes Automatizados
+
+```powershell
+pytest -q
+```
+
+A suite automatizada fica em `tests/`. O script `test_api.py` e manual e nao e coletado pelo `pytest`.
 
 ## Observacoes Operacionais
 

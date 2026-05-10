@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from typing import Optional
 
 
 def _now_naive() -> str:
@@ -19,14 +20,15 @@ def _zone_record(
     last_seen_days_ago: int = 0,
     seen_count: int = 1,
     retest_count: int = 0,
-    retests: list | None = None,
+    retests: Optional[list] = None,
+    source: str = "defense",
 ) -> dict:
     timestamp = _ago_naive(last_seen_days_ago)
     return {
         "id": f"BTCUSDT_{zone_type}_{round(center)}",
         "type": zone_type,
-        "source": "defense",
-        "last_source": "defense",
+        "source": source,
+        "last_source": source,
         "price_low": round(center - width / 2, 2),
         "price_high": round(center + width / 2, 2),
         "price_center": round(center, 2),
@@ -122,6 +124,24 @@ class TestZoneMatching:
             }
         ]
         minimal_report["market_overview"]["price"] = 97_000.0
+
+        zone_memory.update_from_report(minimal_report)
+        data = zone_memory.load()
+
+        assert len(data["zones"]) == 2
+
+    def test_same_type_and_price_different_source_adds_new_zone(self, zone_memory, minimal_report):
+        _seed(zone_memory, [_zone_record("ABSORPTION", center=100_000.0, source="manual")])
+
+        minimal_report["absorption_analysis"]["absorption_zones"] = [
+            {
+                "zone_price": 100_050.0,
+                "zone_low": 99_900.0,
+                "zone_high": 100_200.0,
+                "strength": "MODERATE",
+            }
+        ]
+        minimal_report["market_overview"]["price"] = 98_000.0
 
         zone_memory.update_from_report(minimal_report)
         data = zone_memory.load()

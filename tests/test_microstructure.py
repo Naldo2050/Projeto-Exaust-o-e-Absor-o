@@ -56,6 +56,8 @@ class TestMicrostructureFirstCycle:
         assert result["available"] is False
         assert result["reason"] == "no_previous_snapshot"
         assert result["current_snapshot"]["available"] is True
+        assert result["current_snapshot"]["symbol"] == "BTCUSDT"
+        assert result["current_snapshot"]["schema_version"] == "1.0"
         stub_memory.save.assert_called_once()
 
     def test_no_previous_snapshot_has_interpretation(self, order_book):

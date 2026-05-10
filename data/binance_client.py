@@ -13,26 +13,6 @@ from utils.logger import setup_logger
 
 logger = setup_logger("binance")
 
-
-PLACEHOLDER_VALUES = {
-    "sua_chave_binance",
-    "seu_secret_binance",
-    "your_binance_api_key",
-    "your_binance_secret_key",
-    "cole_a_api_key_aqui",
-    "cole_o_secret_aqui",
-    "chave_aqui",
-    "secret_aqui",
-}
-
-
-def _optional_credential(value: str) -> str | None:
-    value = (value or "").strip()
-    if not value or value.lower() in PLACEHOLDER_VALUES or value.lower().endswith("aqui"):
-        return None
-    return value
-
-
 class BinanceDataClient:
     """
     Client for Binance REST data collection with retry, timeout and logging.
@@ -51,8 +31,8 @@ class BinanceDataClient:
         session.mount("https://", adapter)
         session.mount("http://", adapter)
 
-        api_key = _optional_credential(settings.BINANCE_API_KEY)
-        api_secret = _optional_credential(settings.BINANCE_API_SECRET)
+        api_key = settings.binance_api_key_clean
+        api_secret = settings.binance_api_secret_clean
 
         self.client = Client(
             api_key=api_key,
@@ -87,6 +67,8 @@ class BinanceDataClient:
                 interval=interval,
                 limit=limit,
             )
+            if not raw:
+                raise BinanceAPIError(f"Empty klines response for {self.symbol} {interval}")
         except Exception as exc:
             error = self._handle_binance_error("Kline collection", exc)
             logger.error(error)

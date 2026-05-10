@@ -1,7 +1,9 @@
 import pandas as pd
 import numpy as np
 from config.settings import settings
-from colorama import Fore, Style
+from utils.logger import setup_logger
+
+logger = setup_logger("exhaustion")
 
 class ExhaustionAnalyzer:
     """
@@ -275,11 +277,13 @@ class ExhaustionAnalyzer:
         else:
             exhaustion_bias = 'BALANCED'
         
-        print(f"{Fore.MAGENTA}[EXAUSTÃO] "
-              f"Upside: {len(upside)} | "
-              f"Downside: {len(downside)} | "
-              f"Climax: {len(climax)} | "
-              f"Viés: {exhaustion_bias}{Style.RESET_ALL}")
+        logger.info(
+            "Exhaustion - Upside: %s | Downside: %s | Climax: %s | Bias: %s",
+            len(upside),
+            len(downside),
+            len(climax),
+            exhaustion_bias,
+        )
         
         return {
             'upside_exhaustion': upside[-5:] if upside else [],

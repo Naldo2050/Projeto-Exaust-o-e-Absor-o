@@ -71,6 +71,14 @@ class TestBuyAbsorption:
         signals = AbsorptionAnalyzer(df).detect_buy_absorption()
         assert not [signal for signal in signals if signal["datetime"] == idx]
 
+    def test_volume_ratio_drives_detection_even_with_low_zscore(self):
+        df = _df_for_absorption("buy")
+        idx = df.index[-1]
+        df.loc[idx, "vol_zscore"] = 0.0
+
+        signals = AbsorptionAnalyzer(df).detect_buy_absorption()
+        assert [signal for signal in signals if signal["datetime"] == idx]
+
     def test_large_body_is_filtered(self):
         df = _df_for_absorption("buy")
         idx = df.index[-1]

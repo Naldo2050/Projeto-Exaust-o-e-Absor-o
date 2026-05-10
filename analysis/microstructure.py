@@ -1,10 +1,12 @@
-from datetime import datetime
-
-from colorama import Fore, Style
+from datetime import datetime, timezone
+from typing import Optional
 
 from config.settings import settings
-from data.book_snapshot_memory import BookSnapshotMemory
+from data.book_snapshot_memory import SCHEMA_VERSION, BookSnapshotMemory
 from metrics.ofi import BestBook, calculate_ofi, normalize_ofi
+from utils.logger import setup_logger
+
+logger = setup_logger("microstructure")
 
 
 class MicrostructureAnalyzer:
@@ -36,7 +38,9 @@ class MicrostructureAnalyzer:
 
         return {
             "available": True,
-            "timestamp": datetime.now().isoformat(),
+            "symbol": self.symbol,
+            "schema_version": SCHEMA_VERSION,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
             "best_bid": float(bids["price"].iloc[0]),
             "best_bid_qty": float(bids["quantity"].iloc[0]),
             "best_ask": float(asks["price"].iloc[0]),
@@ -61,7 +65,7 @@ class MicrostructureAnalyzer:
         )
 
     @staticmethod
-    def _delta(curr: dict, prev: dict, key: str) -> float | None:
+    def _delta(curr: dict, prev: dict, key: str) -> Optional[float]:
         curr_value = curr.get(key)
         prev_value = prev.get(key)
         if curr_value is None or prev_value is None:
@@ -69,7 +73,7 @@ class MicrostructureAnalyzer:
         return float(curr_value) - float(prev_value)
 
     @staticmethod
-    def _classify(ofi_normalized: float, microprice_change: float | None) -> str:
+    def _classify(ofi_normalized: float, microprice_change: Optional[float]) -> str:
         threshold = settings.OFI_BIAS_THRESHOLD
         if ofi_normalized > threshold:
             return "BUY_PRESSURE"
@@ -101,7 +105,7 @@ class MicrostructureAnalyzer:
                     "Snapshot inicial de book salvo. OFI estará disponível no próximo ciclo."
                 ),
             }
-            print(f"{Fore.CYAN}[MICROESTRUTURA] OFI indisponível: snapshot inicial{Style.RESET_ALL}")
+            logger.info("Microstructure OFI unavailable: initial snapshot")
             return summary
 
         required_snapshot = {"best_bid", "best_bid_qty", "best_ask", "best_ask_qty"}
@@ -114,7 +118,7 @@ class MicrostructureAnalyzer:
                     "Snapshot anterior incompatível. Novo snapshot salvo para o próximo ciclo."
                 ),
             }
-            print(f"{Fore.CYAN}[MICROESTRUTURA] OFI indisponível: snapshot anterior incompatível{Style.RESET_ALL}")
+            logger.info("Microstructure OFI unavailable: incompatible previous snapshot")
             return summary
 
         prev_book = self._best_book(prev)
@@ -126,6 +130,8 @@ class MicrostructureAnalyzer:
         spread_pct_change = self._delta(curr, prev, "spread_pct")
         book_pressure_change = self._delta(curr, prev, "book_pressure_10")
         bid_ask_imbalance_change = self._delta(curr, prev, "bid_ask_imbalance")
+        bid_ask_imbalance_10_change = self._delta(curr, prev, "bid_ask_imbalance_10")
+        bid_ask_imbalance_total_change = self._delta(curr, prev, "bid_ask_imbalance_total")
         bias = self._classify(ofi_normalized, microprice_change)
         microprice_text = f"{microprice_change:+.4f}" if microprice_change is not None else "N/A"
 
@@ -144,6 +150,14 @@ class MicrostructureAnalyzer:
                 round(bid_ask_imbalance_change, 6)
                 if bid_ask_imbalance_change is not None else None
             ),
+            "bid_ask_imbalance_10_change": (
+                round(bid_ask_imbalance_10_change, 6)
+                if bid_ask_imbalance_10_change is not None else None
+            ),
+            "bid_ask_imbalance_total_change": (
+                round(bid_ask_imbalance_total_change, 6)
+                if bid_ask_imbalance_total_change is not None else None
+            ),
             "bias": bias,
             "previous_snapshot_time": prev.get("timestamp") or prev.get("saved_at"),
             "current_snapshot_time": curr.get("timestamp"),
@@ -156,9 +170,11 @@ class MicrostructureAnalyzer:
             )
         }
 
-        print(f"{Fore.CYAN}[MICROESTRUTURA] "
-              f"OFI: {ofi:+.4f} | "
-              f"Norm: {ofi_normalized:+.2%} | "
-              f"Bias: {bias}{Style.RESET_ALL}")
+        logger.info(
+            "Microstructure - OFI: %+0.4f | Norm: %+.2f%% | Bias: %s",
+            ofi,
+            ofi_normalized * 100,
+            bias,
+        )
 
         return summary
